@@ -76,7 +76,7 @@ class Token(SQLModel):
 #Api key
 class ApiKey(SQLModel,table=True):
     id:int | None = Field(default=None,primary_key=True)
-    User_id:int=Field(foreign_key="user.id",index=True)
+    user_id:int=Field(foreign_key="user.id",index=True)
     name:str=Field(max_length=100)
     key_hash:str=Field(unique=True,index=True)
     prefix:str=Field(max_length=20)
