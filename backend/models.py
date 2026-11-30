@@ -84,7 +84,7 @@ class ApiKey(SQLModel,table=True):
     last_used_at:datetime | None=None
     
 #What user sends to create a key  (Just a label example , Claude connector)
-class ApiKeyConnect(SQLModel):
+class ApiKeyCreate(SQLModel):
     name:str=Field(min_length=1,max_length=100)
     
 #What API returns when listing the keys(nEVER the kyes itself)
