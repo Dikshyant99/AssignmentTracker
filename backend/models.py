@@ -73,4 +73,16 @@ class UserPublic(UserBase):
 class Token(SQLModel):
     access_token: str
     token_type: str = "bearer"
+#Api key
+class ApiKey(SQLModel,table=True):
+    id:int | None = Field(default=None,primary_key=True)
+    User_id:int=Field(foreign_key="user.id",index=True)
+    name:str=Field(max_length=100)
+    key_hash:str=Field(unique=True,index=True)
+    prefix:str=Field(max_length=20)
+    created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
+    last_used_at:datetime | None=None
+    
+    
+
     
