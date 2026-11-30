@@ -8,9 +8,20 @@ from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
-from auth import CurrentUser, create_access_token, hash_password, verify_password
+from auth import (
+    CurrentUser,
+    create_access_token,
+    generate_api_key,
+    hash_api_key,
+    hash_password,
+    verify_password,
+)
 from database import create_db_and_tables, get_session
 from models import (
+    ApiKey,
+    ApiKeyCreate,
+    ApiKeyCreated,
+    ApiKeyPublic,
     Assignment,
     AssignmentCreate,
     AssignmentPublic,
@@ -75,6 +86,37 @@ def login(
 @app.get("/auth/me", response_model=UserPublic)
 def read_me(current_user: CurrentUser):
     return current_user
+
+
+# ---------- API KEYS (for MCP / AI clients) ----------
+@app.post("/api-keys", response_model=ApiKeyCreated, status_code=201)
+def create_api_key(data: ApiKeyCreate, session: SessionDep, current_user: CurrentUser):
+    raw_key = generate_api_key()
+    api_key = ApiKey(
+        user_id=current_user.id,
+        name=data.name,
+        key_hash=hash_api_key(raw_key),
+        prefix=raw_key[:12],
+    )
+    session.add(api_key)
+    session.commit()
+    session.refresh(api_key)
+    # The ONLY time the full key is ever returned
+    return ApiKeyCreated.model_validate(api_key, update={"key": raw_key})
+
+
+@app.get("/api-keys", response_model=list[ApiKeyPublic])
+def list_api_keys(session: SessionDep, current_user: CurrentUser):
+    return session.exec(select(ApiKey).where(ApiKey.user_id == current_user.id)).all()
+
+
+@app.delete("/api-keys/{key_id}", status_code=204)
+def revoke_api_key(key_id: int, session: SessionDep, current_user: CurrentUser):
+    api_key = session.get(ApiKey, key_id)
+    if not api_key or api_key.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="API key not found")
+    session.delete(api_key)
+    session.commit()
 
 
 # ---------- HELPER: fetch an assignment only if it belongs to the user ----------
