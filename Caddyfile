@@ -1,8 +1,11 @@
 {$DOMAIN} {
-    handle /mcp* {
+    # MCP server + its OAuth endpoints (used by Claude's "Add custom connector")
+    @mcp path /mcp* /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server* /authorize /token /register /oauth/*
+    handle @mcp {
         reverse_proxy mcp:8001
     }
 
+    # Everything else: API + frontend
     handle {
         reverse_proxy api:8000
     }

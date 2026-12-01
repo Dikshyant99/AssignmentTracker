@@ -33,6 +33,9 @@ services:
       - MCP_TRANSPORT=streamable-http
       - FASTMCP_HOST=0.0.0.0
       - FASTMCP_PORT=8001
+      - PUBLIC_URL=https://${DOMAIN}
+    volumes:
+      - mcp_data:/data
     depends_on:
       - api
     restart: unless-stopped
@@ -58,3 +61,4 @@ volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  mcp_data:
