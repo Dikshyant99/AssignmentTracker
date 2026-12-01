@@ -2,41 +2,69 @@ from datetime import date
 from typing import Literal
 import os
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import FastMCP, Context
 
-from api_client import AssignmentAPI
+from api_client import AssignmentAPI, APIError
 
 # The name shown in Claude Desktop.
 # host/port are only used for HTTP; stdio ignores them.
 mcp = FastMCP("AssignmentTracker", host="0.0.0.0", port=8001)
 
-#One API client Used by all tools
-api=AssignmentAPI()
+# One API client used by all tools
+api = AssignmentAPI()
 
-#The only allowed status values
-Status=Literal["pending","in_progress","done"]
+# The only allowed status values
+Status = Literal["pending", "in_progress", "done"]
+
+
+def caller_key(ctx: Context) -> str:
+    """Find the API key of whoever is calling this tool.
+
+    HTTP (deployed): read it from the request's "Authorization: Bearer atk_..." header,
+    so every user only ever sees their own assignments.
+    stdio (local Claude Desktop): there is no HTTP request, so use API_KEY from .env.
+    """
+    request = ctx.request_context.request  # None when running over stdio
+    if request is not None:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        raise APIError(
+            "Missing API key. Connect with the header 'Authorization: Bearer atk_...'."
+        )
+
+    key = os.getenv("API_KEY")
+    if not key:
+        raise APIError("API_KEY is not set in mcp_server/.env")
+    return key
 
 
 @mcp.tool()
-def get_today()-> str:
+def get_today() -> str:
     """Get today's date (YYYY-MM-DD). Use this to work out what is due soon or overdue."""
     return date.today().isoformat()
+
+
 @mcp.tool()
-def list_assignments(status: Status | None = None) -> list[dict]:
+def list_assignments(ctx: Context, status: Status | None = None) -> list[dict]:
     """List the user's assignments, sorted by due date (soonest first).
 
     Args:
         status: Optional filter - "pending", "in_progress" or "done". Leave empty to get all.
     """
     params = {"status": status} if status else None
-    return api.request("GET", "/assignments", params=params)
+    return api.request("GET", "/assignments", key=caller_key(ctx), params=params)
+
+
 @mcp.tool()
-def get_assignment(assignment_id: int) -> dict:
+def get_assignment(ctx: Context, assignment_id: int) -> dict:
     """Get the full details of one assignment by its id."""
-    return api.request("GET", f"/assignments/{assignment_id}")
+    return api.request("GET", f"/assignments/{assignment_id}", key=caller_key(ctx))
+
 
 @mcp.tool()
 def create_assignment(
+    ctx: Context,
     title: str,
     subject: str,
     due_date: date,
@@ -60,9 +88,12 @@ def create_assignment(
         "status": status,
         "notes": notes,
     }
-    return api.request("POST", "/assignments", json=body)
+    return api.request("POST", "/assignments", key=caller_key(ctx), json=body)
+
+
 @mcp.tool()
 def update_assignment(
+    ctx: Context,
     assignment_id: int,
     title: str | None = None,
     subject: str | None = None,
@@ -88,7 +119,7 @@ def update_assignment(
         "notes": notes,
     }
 
-# Keep only the fields that were actually given
+    # Keep only the fields that were actually given
     changes = {key: value for key, value in changes.items() if value is not None}
     if clear_notes:
         changes["notes"] = None  # explicit null tells the API to clear it
@@ -96,16 +127,18 @@ def update_assignment(
     if not changes:
         raise ValueError("Nothing to update - pass at least one field to change.")
 
-    return api.request("PATCH", f"/assignments/{assignment_id}", json=changes)
+    return api.request(
+        "PATCH", f"/assignments/{assignment_id}", key=caller_key(ctx), json=changes
+    )
 
 
 @mcp.tool()
-def delete_assignment(assignment_id: int) -> str:
+def delete_assignment(ctx: Context, assignment_id: int) -> str:
     """Permanently delete an assignment. This cannot be undone.
 
     Always confirm with the user before calling this, and mention the assignment's title.
     """
-    api.request("DELETE", f"/assignments/{assignment_id}")
+    api.request("DELETE", f"/assignments/{assignment_id}", key=caller_key(ctx))
     return f"Assignment {assignment_id} was deleted."
 
 
