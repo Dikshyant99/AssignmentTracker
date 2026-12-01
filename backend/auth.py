@@ -1,16 +1,19 @@
+import hashlib
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
+
 
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from database import get_session
-from models import User
+from models import ApiKey, User
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
@@ -18,8 +21,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
 password_hash = PasswordHash.recommended()  # uses Argon2
 
-# Tells FastAPI: tokens come from the "Authorization: Bearer ..." header,
-# and the login endpoint is /auth/login (this powers the Authorize button in /docs)
+# Tokens come from the "Authorization: Bearer ..." header.
+# tokenUrl powers the Authorize button in /docs.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 
@@ -31,6 +34,21 @@ def hash_password(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)
+
+
+# ---------- API keys ----------
+
+API_KEY_PREFIX = "atk_"
+
+
+def generate_api_key() -> str:
+    """A long random key, e.g. atk_k3J9x... (shown to the user once)."""
+    return API_KEY_PREFIX + secrets.token_urlsafe(32)
+
+
+def hash_api_key(key: str) -> str:
+    """SHA-256 is fine here: keys are random and long, unlike passwords."""
+    return hashlib.sha256(key.encode()).hexdigest()
 
 
 # ---------- Tokens ----------
@@ -50,6 +68,25 @@ def get_current_user(
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    # ---- Option 1: API key (used by the MCP server / AI clients) ----
+    if token.startswith(API_KEY_PREFIX):
+        api_key = session.exec(
+            select(ApiKey).where(ApiKey.key_hash == hash_api_key(token))
+        ).first()
+        if api_key is None:
+            raise credentials_error
+
+        api_key.last_used_at = datetime.now(timezone.utc)
+        session.add(api_key)
+        session.commit()
+
+        user = session.get(User, api_key.user_id)
+        if user is None:
+            raise credentials_error
+        return user
+
+    # ---- Option 2: JWT from normal login (used by the frontend and /docs) ----
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id = payload.get("sub")

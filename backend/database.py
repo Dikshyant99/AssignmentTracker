@@ -16,4 +16,9 @@ def get_session():
     """Give each request its own database session, then close it."""
     with Session(engine) as session:
         yield session
+        
+engine = create_engine(
+    DATABASE_URL,
+    echo=os.getenv("SQL_ECHO", "false").lower() == "true",
+)
     

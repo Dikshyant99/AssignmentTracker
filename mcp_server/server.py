@@ -1,12 +1,14 @@
 from datetime import date
 from typing import Literal
+import os
 
 from mcp.server.fastmcp import FastMCP
 
 from api_client import AssignmentAPI
 
-#The name shown in claude desktop
-mcp=FastMCP("AssignmentTracker")
+# The name shown in Claude Desktop.
+# host/port are only used for HTTP; stdio ignores them.
+mcp = FastMCP("AssignmentTracker", host="0.0.0.0", port=8001)
 
 #One API client Used by all tools
 api=AssignmentAPI()
@@ -108,4 +110,6 @@ def delete_assignment(assignment_id: int) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run()  # stdio transport by default
+    # "stdio" for Claude Desktop (default), "streamable-http" for a web server
+    transport = os.getenv("MCP_TRANSPORT", "stdio")
+    mcp.run(transport=transport)

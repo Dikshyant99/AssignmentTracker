@@ -73,4 +73,33 @@ class UserPublic(UserBase):
 class Token(SQLModel):
     access_token: str
     token_type: str = "bearer"
+#Api key
+class ApiKey(SQLModel,table=True):
+    id:int | None = Field(default=None,primary_key=True)
+    user_id:int=Field(foreign_key="user.id",index=True)
+    name:str=Field(max_length=100)
+    key_hash:str=Field(unique=True,index=True)
+    prefix:str=Field(max_length=20)
+    created_at:datetime=Field(default_factory=lambda:datetime.now(timezone.utc))
+    last_used_at:datetime | None=None
+    
+#What user sends to create a key  (Just a label example , Claude connector)
+class ApiKeyCreate(SQLModel):
+    name:str=Field(min_length=1,max_length=100)
+    
+#What API returns when listing the keys(nEVER the kyes itself)
+class ApiKeyPublic(SQLModel):
+    id:int
+    name:str
+    prefix:str
+    created_at:datetime
+    last_used_at: datetime| None
+    
+#Returned once , right after the creation , including the full key
+class ApiKeyCreated(ApiKeyPublic):
+    key:str
+    
+    
+    
+
     

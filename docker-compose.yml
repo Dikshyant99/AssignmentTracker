@@ -1,3 +1,4 @@
+
 services:
   db:
     image: postgres:16
@@ -29,8 +30,20 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app/backend
-      - ./frontend:/app/frontend
+      - ./frontend:/app/frontend  
     command: fastapi dev main.py --host 0.0.0.0 --port 8000
+
+  mcp:
+    build: ./mcp_server
+    container_name: assignment_mcp
+    env_file: ./mcp_server/.env
+    environment:
+      - API_BASE_URL=http://api:8000
+      - MCP_TRANSPORT=streamable-http
+    ports:
+      - "8001:8001"
+    depends_on:
+      - api
 
 volumes:
   postgres_data:
